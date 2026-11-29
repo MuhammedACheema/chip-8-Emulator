@@ -1,0 +1,154 @@
+#include <iostream>
+#include <cstdint>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <stdexcept>
+#include <algorithm>
+
+
+// Memory: CHIP-8 has direct access to up to 4 kilobytes of RAM
+// Display: 64 x 32 pixels (or 128 x 64 for SUPER-CHIP) monochrome, ie. black or white
+// A program counter, often called just “PC”, which points at the current instruction in memory
+// One 16-bit index register called “I” which is used to point at locations in memory
+// A stack for 16-bit addresses, which is used to call subroutines/functions and return from them
+// An 8-bit delay timer which is decremented at a rate of 60 Hz (60 times per second) until it reaches 0
+// An 8-bit sound timer which functions like the delay timer, but which also gives off a beeping sound as long as it’s not 0
+// 16 8-bit (one byte) general-purpose variable registers numbered 0 through F hexadecimal, ie. 0 through 15 in decimal, called V0 through VF
+// VF is also used as a flag register; many instructions will set it to either 1 or 0 based on some rule, for example using it as a carry flag
+
+// the space is reserved when you create an instance of it
+struct chp{
+    // [number] is how many cells of memory that item will hold
+    std::uint8_t memory[4096];
+    std::uint8_t registers[16];
+    std::uint16_t pc;
+    std::uint16_t indexRegister;
+    std::uint16_t stack[16];
+    std::uint8_t stackPointer;
+    std::uint8_t delayTimer;
+    std::uint8_t soundTimer;
+    std::uint8_t display[2048];
+};
+
+// emulator has three simple tasks Fetch/decode/execute loop and this runs infinitely.
+// Fetch the instruction from memory at the current PC (program counter)
+// Decode the instruction to find out what the emulator should do
+// Execute the instruction and do what it tells you
+struct decoder{
+    std::uint8_t type;
+    std::uint16_t NNN;
+    std::uint8_t  NN;
+    std::uint8_t  N;
+    std::uint8_t  X;
+    std::uint8_t  Y;
+};
+
+std::vector<std::uint8_t> loadRom(const std::string& filepath) {
+    // Open in binary mode and jump to the end (ate) to get the file size
+    std::ifstream file(filepath, std::ios::binary | std::ios::ate);
+    if (!file.is_open()) {
+        throw std::runtime_error("Failed to open ROM file: " + filepath);
+    }
+    // current read position in the file.
+    std::streamsize size = file.tellg();
+    if(size <= 0){
+       throw std::runtime_error("ROM is empty or cant connect " + filepath);
+    }
+
+    // initlize the vector buffer with the size of the file.
+    std::vector<std::uint8_t> buffer(static_cast<std::size_t>(size));
+
+    // Rewind to the beginning and read all bytes into the vector
+    file.seekg(0, std::ios::beg);
+    if (!file.read(reinterpret_cast<char*>(buffer.data()), size)) {
+        throw std::runtime_error("Error reading ROM data.");
+    }
+
+    return buffer;
+}
+
+// will only ever return one 16 bit opcode
+std::uint16_t fetch(chp &chip){
+    unsigned int first = chip.memory[chip.pc] << 8;
+    std::uint16_t opcode = (first | chip.memory[chip.pc+1]);
+    chip.pc += 2;
+    return opcode;
+}
+
+// keeps only the bits we care about
+decoder decode (std::uint16_t opcode){
+    decoder slice{};
+    slice.type = (opcode & 0xF000) >> 12;
+    slice.NNN = opcode & 0x0FFF;
+    slice.NN  = opcode & 0x00FF;
+    slice.N   = opcode & 0x000F;
+    slice.X   = (opcode & 0x0F00)>> 8;
+    slice.Y   = (opcode & 0x00F0)>> 4;
+
+    return slice;
+}
+
+void execute(const decoder &slice,chp &chip){
+    switch (slice.type){
+        case 0x0:
+            if(slice.NN == 0xE0){
+                std::fill(std::begin(chip.display), std::end(chip.display), 0);
+            }   
+            break;
+        case 0x1: // Pattern is 1NNN
+            chip.pc = slice.NNN; 
+            break;
+        case 0x6: // Pattern is 6XNN
+            chip.registers[slice.X] = slice.NN; 
+            break;
+        case 0x7:
+            chip.registers[slice.X] += slice.NN;
+            break;
+        case 0xA:
+            chip.indexRegister = slice.NNN;
+            break;
+        case 0xD:
+            std::cout << "Draw" << "\n";
+            break;
+        default:
+            std::cout << "Opcode is unknown and not found" << "\n";
+            break;
+    }   
+}
+
+int main(){
+    // {} initilizes them all as 0s
+    chp chip{}; 
+    std::cout << static_cast<int>(chip.memory[0]) << "\n"; // should print 0
+    std::cout << chip.pc << "\n";
+
+    chip.pc = 0x200;
+    std::cout << chip.pc << "\n";
+
+    std::string filepath = "roms/ibm-logo.ch8";
+    std::vector<std::uint8_t> roms = loadRom(filepath);
+    std::cout << roms.size() <<"\n";
+
+    if(roms.size() > (4096 - 0x200)){
+        throw std::runtime_error("ROM is too large for CHIP-8 memory " + filepath);
+    }
+    for(unsigned int i = 0; i < roms.size(); i++){
+        chip.memory[0x200 + i] = roms[i];
+    }
+
+    std::cout << std::hex << static_cast<int>(chip.memory[0x200]) << "\n";
+    std::cout << static_cast<int>(chip.memory[0x201]) << "\n";
+    std::cout << static_cast<int>(chip.memory[0x202]) << "\n";
+    std::cout << static_cast<int>(chip.memory[0x203]) << "\n";
+    std::cout << chip.pc << "\n";
+
+    for(unsigned int i = 0; i < 40; i++){
+        std::uint16_t opcodes = fetch(chip);
+        std::cout << opcodes << "\n";
+        decoder slice = decode (opcodes);
+        execute(slice,chip);
+    }
+
+    return 0;
+}
