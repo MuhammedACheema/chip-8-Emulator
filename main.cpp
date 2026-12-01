@@ -89,6 +89,45 @@ decoder decode (std::uint16_t opcode){
     return slice;
 }
 
+void display(const chp &chip){
+    // the y values
+    for(unsigned int y = 0; y < 32; y++){
+        for(unsigned int x = 0; x < 64; x++){
+            int value = (64*y) + x;
+            if(chip.display[value] == 1){
+                std::cout << "#";
+            }
+            else{
+                std::cout << " ";
+            }
+        }
+       std::cout << "\n";
+    }
+}
+
+void draw(chp &chip, const decoder &slice){
+    int x = chip.registers[slice.X] % 64;
+    int y = chip.registers[slice.Y] % 32;
+    chip.registers[0xF] = 0;
+
+    for(unsigned int row = 0; row < slice.N; row++){
+        std::uint8_t spritebyte = chip.memory[row + chip.indexRegister];
+        for(unsigned int col = 0; col < 8; col++){
+            std::uint8_t mask = 0x80 >> col;
+            if(x + col >= 64 || y + row >= 32){
+                continue;
+            }
+            if((spritebyte & mask) != 0){
+                int index = 64 * (y + row) + (x + col);
+                if(chip.display[index] == 1){
+                    chip.registers[0xF] = 1;
+                }
+                chip.display[index] = chip.display[index] xor 1;
+            }
+        }
+    }
+}
+
 void execute(const decoder &slice,chp &chip){
     switch (slice.type){
         case 0x0:
@@ -109,7 +148,7 @@ void execute(const decoder &slice,chp &chip){
             chip.indexRegister = slice.NNN;
             break;
         case 0xD:
-            std::cout << "Draw" << "\n";
+            draw(chip, slice);
             break;
         default:
             std::cout << "Opcode is unknown and not found" << "\n";
@@ -149,6 +188,7 @@ int main(){
         decoder slice = decode (opcodes);
         execute(slice,chip);
     }
+    display(chip);
 
     return 0;
 }
