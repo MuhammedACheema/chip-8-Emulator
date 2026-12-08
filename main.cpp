@@ -89,7 +89,7 @@ decoder decode (std::uint16_t opcode){
     return slice;
 }
 
-void display(const chp &chip){
+void render(const chp &chip){
     // the y values
     for(unsigned int y = 0; y < 32; y++){
         for(unsigned int x = 0; x < 64; x++){
@@ -134,9 +134,18 @@ void execute(const decoder &slice,chp &chip){
             if(slice.NN == 0xE0){
                 std::fill(std::begin(chip.display), std::end(chip.display), 0);
             }   
+            else if(slice.NNN == 0x0EE){
+                chip.stackPointer -= 1;
+                chip.pc = chip.stack[chip.stackPointer];
+            }
             break;
         case 0x1: // Pattern is 1NNN
             chip.pc = slice.NNN; 
+            break;
+        case 0x2:
+            chip.stack[chip.stackPointer] = chip.pc;
+            chip.stackPointer += 1;
+            chip.pc= slice.NNN;
             break;
         case 0x6: // Pattern is 6XNN
             chip.registers[slice.X] = slice.NN; 
@@ -159,15 +168,10 @@ void execute(const decoder &slice,chp &chip){
 int main(){
     // {} initilizes them all as 0s
     chp chip{}; 
-    std::cout << static_cast<int>(chip.memory[0]) << "\n"; // should print 0
-    std::cout << chip.pc << "\n";
-
     chip.pc = 0x200;
-    std::cout << chip.pc << "\n";
 
     std::string filepath = "roms/ibm-logo.ch8";
     std::vector<std::uint8_t> roms = loadRom(filepath);
-    std::cout << roms.size() <<"\n";
 
     if(roms.size() > (4096 - 0x200)){
         throw std::runtime_error("ROM is too large for CHIP-8 memory " + filepath);
@@ -176,19 +180,12 @@ int main(){
         chip.memory[0x200 + i] = roms[i];
     }
 
-    std::cout << std::hex << static_cast<int>(chip.memory[0x200]) << "\n";
-    std::cout << static_cast<int>(chip.memory[0x201]) << "\n";
-    std::cout << static_cast<int>(chip.memory[0x202]) << "\n";
-    std::cout << static_cast<int>(chip.memory[0x203]) << "\n";
-    std::cout << chip.pc << "\n";
-
     for(unsigned int i = 0; i < 40; i++){
         std::uint16_t opcodes = fetch(chip);
-        std::cout << opcodes << "\n";
         decoder slice = decode (opcodes);
         execute(slice,chip);
     }
-    display(chip);
+    render(chip);
 
     return 0;
 }
