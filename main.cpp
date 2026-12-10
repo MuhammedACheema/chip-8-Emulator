@@ -147,11 +147,45 @@ void execute(const decoder &slice,chp &chip){
             chip.stackPointer += 1;
             chip.pc= slice.NNN;
             break;
+        case 0x3: // Pattern is 3XNN
+            if(chip.registers[slice.X] == slice.NN){
+                chip.pc += 2; 
+            }
+            break;
+        case 0x4: // Pattern is 4XNN
+            if(chip.registers[slice.X] != slice.NN){
+                chip.pc += 2; 
+            }
+            break;
+        case 0x5: // Pattern is 5XVY
+            if(chip.registers[slice.X] == chip.registers[slice.Y]){
+                chip.pc += 2; 
+            }
+            break;
         case 0x6: // Pattern is 6XNN
             chip.registers[slice.X] = slice.NN; 
             break;
         case 0x7:
             chip.registers[slice.X] += slice.NN;
+            break;
+        case 0x8:
+            if(slice.N == 0X0){
+                chip.registers[slice.X] = chip.registers[slice.Y];
+            }
+            else if(slice.N == 0X1){
+                chip.registers[slice.X] = chip.registers[slice.X] | chip.registers[slice.Y];
+            }
+            else if(slice.N == 0X2){
+                chip.registers[slice.X] = chip.registers[slice.X] & chip.registers[slice.Y];
+            }
+            else if(slice.N == 0X3){
+                chip.registers[slice.X] = chip.registers[slice.X] ^ chip.registers[slice.Y];
+            }
+            break;
+        case 0x9: // Pattern is 9XVY
+            if(chip.registers[slice.X] != chip.registers[slice.Y]){
+                chip.pc += 2; 
+            }
             break;
         case 0xA:
             chip.indexRegister = slice.NNN;
@@ -159,6 +193,7 @@ void execute(const decoder &slice,chp &chip){
         case 0xD:
             draw(chip, slice);
             break;
+        
         default:
             std::cout << "Opcode is unknown and not found" << "\n";
             break;
