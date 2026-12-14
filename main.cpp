@@ -181,6 +181,46 @@ void execute(const decoder &slice,chp &chip){
             else if(slice.N == 0X3){
                 chip.registers[slice.X] = chip.registers[slice.X] ^ chip.registers[slice.Y];
             }
+            else if(slice.N == 0X4){
+                int local = chip.registers[slice.X] + chip.registers[slice.Y];
+                if (local > 255){
+                    chip.registers[slice.X] = local - 256;
+                    chip.registers[0xF] = 1;
+                } else{
+                    chip.registers[slice.X] = local;
+                    chip.registers[0xF] = 0;
+                }
+            }
+            else if(slice.N == 0X5){
+                int local = chip.registers[slice.X] - chip.registers[slice.Y];
+                if (chip.registers[slice.X] >= chip.registers[slice.Y]){
+                    chip.registers[slice.X] = local;
+                    chip.registers[0xF] = 1;
+                } else{
+                    chip.registers[slice.X] = local;
+                    chip.registers[0xF] = 0;
+                }
+            }
+            else if(slice.N == 0X6){
+                int local = chip.registers[slice.X] & 1;
+                chip.registers[slice.X] = chip.registers[slice.X] >> 1;
+                chip.registers[0xF] = local;
+            }
+            else if(slice.N == 0X7){
+                int local = chip.registers[slice.Y] - chip.registers[slice.X];
+                if (chip.registers[slice.X] <= chip.registers[slice.Y]){
+                    chip.registers[slice.X] = local;
+                    chip.registers[0xF] = 1;
+                } else{
+                    chip.registers[slice.X] = local;
+                    chip.registers[0xF] = 0;
+                }
+            }
+            else if(slice.N == 0XE){
+                uint8_t local = (chip.registers[slice.X] & 0x80) >> 7;
+                chip.registers[slice.X] = chip.registers[slice.X] << 1;
+                chip.registers[0xF] = local;
+            }
             break;
         case 0x9: // Pattern is 9XVY
             if(chip.registers[slice.X] != chip.registers[slice.Y]){
