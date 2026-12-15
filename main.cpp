@@ -96,7 +96,7 @@ void render(const chp &chip){
         for(unsigned int x = 0; x < 64; x++){
             int value = (64*y) + x;
             if(chip.display[value] == 1){
-                std::cout << "#";
+                std::cout << "█";
             }
             else{
                 std::cout << " ";
@@ -139,6 +139,9 @@ void execute(const decoder &slice,chp &chip){
                 chip.stackPointer -= 1;
                 chip.pc = chip.stack[chip.stackPointer];
             }
+            else{
+                std::cout << "Opcode is unknown" << '\n';
+            }
             break;
         case 0x1: // Pattern is 1NNN
             chip.pc = slice.NNN; 
@@ -158,7 +161,7 @@ void execute(const decoder &slice,chp &chip){
                 chip.pc += 2; 
             }
             break;
-        case 0x5: // Pattern is 5XV0
+        case 0x5: // Pattern is 5XY0
             if(chip.registers[slice.X] == chip.registers[slice.Y]){
                 chip.pc += 2; 
             }
@@ -222,8 +225,11 @@ void execute(const decoder &slice,chp &chip){
                 chip.registers[slice.X] = chip.registers[slice.X] << 1;
                 chip.registers[0xF] = local;
             }
+            else{
+                std::cout << "Opcode is unknown" << '\n';
+            }
             break;
-        case 0x9: // Pattern is 9XV0
+        case 0x9: // Pattern is 9XY0
             if(chip.registers[slice.X] != chip.registers[slice.Y]){
                 chip.pc += 2; 
             }
@@ -260,6 +266,9 @@ void execute(const decoder &slice,chp &chip){
                 for(unsigned int i = 0; i <= size; i++){
                     chip.registers[i] = chip.memory[chip.indexRegister + i];
                 }
+            }
+            else{
+                std::cout << "Opcode is unknown" << '\n';
             }
             break;
         
