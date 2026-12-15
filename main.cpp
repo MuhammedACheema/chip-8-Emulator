@@ -5,6 +5,7 @@
 #include <vector>
 #include <stdexcept>
 #include <algorithm>
+#include <cstdlib>
 
 
 // Memory: CHIP-8 has direct access to up to 4 kilobytes of RAM
@@ -142,7 +143,7 @@ void execute(const decoder &slice,chp &chip){
         case 0x1: // Pattern is 1NNN
             chip.pc = slice.NNN; 
             break;
-        case 0x2:
+        case 0x2:// Pattern is 2NNN
             chip.stack[chip.stackPointer] = chip.pc;
             chip.stackPointer += 1;
             chip.pc= slice.NNN;
@@ -157,7 +158,7 @@ void execute(const decoder &slice,chp &chip){
                 chip.pc += 2; 
             }
             break;
-        case 0x5: // Pattern is 5XVY
+        case 0x5: // Pattern is 5XV0
             if(chip.registers[slice.X] == chip.registers[slice.Y]){
                 chip.pc += 2; 
             }
@@ -168,8 +169,8 @@ void execute(const decoder &slice,chp &chip){
         case 0x7:
             chip.registers[slice.X] += slice.NN;
             break;
-        case 0x8:
-            if(slice.N == 0X0){
+        case 0x8:// Pattern is 8XYN
+            if(slice.N == 0X0){ 
                 chip.registers[slice.X] = chip.registers[slice.Y];
             }
             else if(slice.N == 0X1){
@@ -217,21 +218,49 @@ void execute(const decoder &slice,chp &chip){
                 }
             }
             else if(slice.N == 0XE){
-                uint8_t local = (chip.registers[slice.X] & 0x80) >> 7;
+                std::uint8_t local = (chip.registers[slice.X] & 0x80) >> 7;
                 chip.registers[slice.X] = chip.registers[slice.X] << 1;
                 chip.registers[0xF] = local;
             }
             break;
-        case 0x9: // Pattern is 9XVY
+        case 0x9: // Pattern is 9XV0
             if(chip.registers[slice.X] != chip.registers[slice.Y]){
                 chip.pc += 2; 
             }
             break;
-        case 0xA:
+        case 0xA:// Pattern is ANNN
             chip.indexRegister = slice.NNN;
             break;
-        case 0xD:
+        case 0xB:// Pattern is BNNN
+            chip.pc = slice.NNN + chip.registers[0x0];
+            break;
+        case 0xC:// Pattern is CXNN
+            chip.registers[slice.X] = slice.NN & (std::rand() % 256);
+            break;
+        case 0xD: // Pattern is DXYN
             draw(chip, slice);
+            break;
+        case 0xF:
+            if(slice.NN == 0x1E){
+                chip.indexRegister += chip.registers[slice.X];
+            }
+            else if(slice.NN == 0x33){
+                chip.memory[chip.indexRegister] = chip.registers[slice.X] / 100;
+                chip.memory[chip.indexRegister + 1] = (chip.registers[slice.X] % 100)/10;
+                chip.memory[chip.indexRegister + 2] = chip.registers[slice.X] % 10;
+            }
+            else if(slice.NN == 0x55){ //"modern quirk: I unchanged"
+                unsigned int size = slice.X;
+                for(unsigned int i = 0; i <= size; i++){
+                    chip.memory[chip.indexRegister + i] = chip.registers[i];
+                }
+            }
+            else if(slice.NN == 0x65){ //"modern quirk: I unchanged"
+                unsigned int size = slice.X;
+                for(unsigned int i = 0; i <= size; i++){
+                    chip.registers[i] = chip.memory[chip.indexRegister + i];
+                }
+            }
             break;
         
         default:
@@ -245,7 +274,7 @@ int main(){
     chp chip{}; 
     chip.pc = 0x200;
 
-    std::string filepath = "roms/ibm-logo.ch8";
+    std::string filepath = "roms/3-corax+.ch8";
     std::vector<std::uint8_t> roms = loadRom(filepath);
 
     if(roms.size() > (4096 - 0x200)){
@@ -255,7 +284,7 @@ int main(){
         chip.memory[0x200 + i] = roms[i];
     }
 
-    for(unsigned int i = 0; i < 40; i++){
+    for(unsigned int i = 0; i < 2000; i++){
         std::uint16_t opcodes = fetch(chip);
         decoder slice = decode (opcodes);
         execute(slice,chip);
