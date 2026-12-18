@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <algorithm>
 #include <cstdlib>
+#include <array>
 
 
 // Memory: CHIP-8 has direct access to up to 4 kilobytes of RAM
@@ -43,6 +44,27 @@ struct decoder{
     std::uint8_t  N;
     std::uint8_t  X;
     std::uint8_t  Y;
+    std::uint16_t opcode;
+};
+
+// font set taken from tobias guide.
+constexpr std::array<std::uint8_t, 80> fontset = {
+    0xF0, 0x90, 0x90, 0x90, 0xF0, // 0
+    0x20, 0x60, 0x20, 0x20, 0x70, // 1
+    0xF0, 0x10, 0xF0, 0x80, 0xF0, // 2
+    0xF0, 0x10, 0xF0, 0x10, 0xF0, // 3
+    0x90, 0x90, 0xF0, 0x10, 0x10, // 4
+    0xF0, 0x80, 0xF0, 0x10, 0xF0, // 5
+    0xF0, 0x80, 0xF0, 0x90, 0xF0, // 6
+    0xF0, 0x10, 0x20, 0x40, 0x40, // 7
+    0xF0, 0x90, 0xF0, 0x90, 0xF0, // 8
+    0xF0, 0x90, 0xF0, 0x10, 0xF0, // 9
+    0xF0, 0x90, 0xF0, 0x90, 0x90, // A
+    0xE0, 0x90, 0xE0, 0x90, 0xE0, // B
+    0xF0, 0x80, 0x80, 0x80, 0xF0, // C
+    0xE0, 0x90, 0x90, 0x90, 0xE0, // D
+    0xF0, 0x80, 0xF0, 0x80, 0xF0, // E
+    0xF0, 0x80, 0xF0, 0x80, 0x80  // F
 };
 
 std::vector<std::uint8_t> loadRom(const std::string& filepath) {
@@ -80,6 +102,7 @@ std::uint16_t fetch(chp &chip){
 // keeps only the bits we care about
 decoder decode (std::uint16_t opcode){
     decoder slice{};
+    slice.opcode = opcode;
     slice.type = (opcode & 0xF000) >> 12;
     slice.NNN = opcode & 0x0FFF;
     slice.NN  = opcode & 0x00FF;
@@ -140,7 +163,7 @@ void execute(const decoder &slice,chp &chip){
                 chip.pc = chip.stack[chip.stackPointer];
             }
             else{
-                std::cout << "Opcode is unknown" << '\n';
+                std::cout << "Opcode is unknown " <<std::hex <<slice.opcode<< '\n';
             }
             break;
         case 0x1: // Pattern is 1NNN
@@ -149,7 +172,7 @@ void execute(const decoder &slice,chp &chip){
         case 0x2:// Pattern is 2NNN
             chip.stack[chip.stackPointer] = chip.pc;
             chip.stackPointer += 1;
-            chip.pc= slice.NNN;
+            chip.pc = slice.NNN;
             break;
         case 0x3: // Pattern is 3XNN
             if(chip.registers[slice.X] == slice.NN){
@@ -226,7 +249,7 @@ void execute(const decoder &slice,chp &chip){
                 chip.registers[0xF] = local;
             }
             else{
-                std::cout << "Opcode is unknown" << '\n';
+                std::cout << "Opcode is unknown " <<std::hex <<slice.opcode<< '\n';
             }
             break;
         case 0x9: // Pattern is 9XY0
@@ -250,6 +273,18 @@ void execute(const decoder &slice,chp &chip){
             if(slice.NN == 0x1E){
                 chip.indexRegister += chip.registers[slice.X];
             }
+            else if(slice.NN == 0X07){
+                chip.registers[slice.X] = chip.delayTimer;
+            }
+            else if(slice.NN == 0X15){
+                chip.delayTimer = chip.registers[slice.X];
+            }
+            else if(slice.NN == 0X18){
+                chip.soundTimer = chip.registers[slice.X];
+            }
+            else if(slice.NN == 0X29){
+                chip.indexRegister = 0x050 + (5 * (chip.registers[slice.X] & 0xF));
+            }
             else if(slice.NN == 0x33){
                 chip.memory[chip.indexRegister] = chip.registers[slice.X] / 100;
                 chip.memory[chip.indexRegister + 1] = (chip.registers[slice.X] % 100)/10;
@@ -268,12 +303,12 @@ void execute(const decoder &slice,chp &chip){
                 }
             }
             else{
-                std::cout << "Opcode is unknown" << '\n';
+                std::cout << "Opcode is unknown " << std::hex << slice.opcode <<  '\n';
             }
             break;
         
         default:
-            std::cout << "Opcode is unknown and not found" << "\n";
+            std::cout << "Opcode is unknown and not found "  <<std::hex <<slice.opcode  << "\n";
             break;
     }   
 }
@@ -283,7 +318,7 @@ int main(){
     chp chip{}; 
     chip.pc = 0x200;
 
-    std::string filepath = "roms/3-corax+.ch8";
+    std::string filepath = "roms/4-flags.ch8";
     std::vector<std::uint8_t> roms = loadRom(filepath);
 
     if(roms.size() > (4096 - 0x200)){
@@ -292,11 +327,20 @@ int main(){
     for(unsigned int i = 0; i < roms.size(); i++){
         chip.memory[0x200 + i] = roms[i];
     }
+    for(unsigned int i = 0; i < fontset.size(); i++){
+        chip.memory[0x050 + i] = fontset[i];
+    }
 
     for(unsigned int i = 0; i < 2000; i++){
         std::uint16_t opcodes = fetch(chip);
         decoder slice = decode (opcodes);
         execute(slice,chip);
+        if(i % 10 == 0 && chip.delayTimer > 0){
+            chip.delayTimer -= 1;
+        }
+        if(i % 10 == 0 && chip.soundTimer> 0){
+            chip.soundTimer -= 1;
+        }
     }
     render(chip);
 
