@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <array>
+#include <SDL.h>
 
 
 
@@ -314,12 +315,38 @@ void execute(const decoder &slice,chp &chip){
     }   
 }
 
-int main(){
+void drawScreen(SDL_Renderer *renderer,const chp &chip){
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    SDL_SetRenderDrawColor(renderer,255, 255, 255, 255);
+
+    for(unsigned int y = 0; y < 32; y++){
+        for(unsigned int x = 0; x < 64; x++){
+            int index = (64*y) + x;
+            if(chip.display[index] == 1){
+                SDL_Rect pixel;
+                pixel.x = x * 10; 
+                pixel.y = y * 10; 
+                pixel.w = 10; 
+                pixel.h = 10;
+                SDL_RenderFillRect(renderer, &pixel);
+            }
+        }
+    }
+    SDL_RenderPresent(renderer);
+}
+
+const int width = 640;
+const int height = 320;
+const char* title = "CHIP-8";
+
+
+int main(int argc, char* argv[]){
     // {} initilizes them all as 0s
     chp chip{}; 
     chip.pc = 0x200;
 
-    std::string filepath = "roms/4-flags.ch8";
+    std::string filepath = "roms/ibm-logo.ch8";
     std::vector<std::uint8_t> roms = loadRom(filepath);
 
     if(roms.size() > (4096 - 0x200)){
@@ -332,18 +359,52 @@ int main(){
         chip.memory[0x050 + i] = fontset[i];
     }
 
-    for(unsigned int i = 0; i < 2000; i++){
-        std::uint16_t opcodes = fetch(chip);
-        decoder slice = decode (opcodes);
-        execute(slice,chip);
-        if(i % 10 == 0 && chip.delayTimer > 0){
+    int result = SDL_Init(SDL_INIT_VIDEO);
+    if(result < 0){
+        std::cout << SDL_GetError() <<'\n';
+        return 1;
+    }
+
+    SDL_Window* window = SDL_CreateWindow(title, 100,100, width,height,SDL_WINDOW_SHOWN);
+    if(window == nullptr){
+        std::cout << SDL_GetError() <<'\n';
+        SDL_Quit();
+        return 1;
+    }
+    SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
+     if(renderer == nullptr){
+        std::cout << SDL_GetError() <<'\n';
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 1;
+    }
+
+    bool running = true; 
+    SDL_Event event;
+    while(running){
+        while(SDL_PollEvent(&event)){
+            if(event.type == SDL_QUIT){
+                running = false;
+                }
+            }
+        for(unsigned int i = 0; i < 10; i++){
+            std::uint16_t opcodes = fetch(chip);
+            decoder slice = decode (opcodes);
+            execute(slice,chip);
+        }
+        if(chip.delayTimer > 0){
             chip.delayTimer -= 1;
         }
-        if(i % 10 == 0 && chip.soundTimer> 0){
+        if(chip.soundTimer> 0){
             chip.soundTimer -= 1;
         }
+        drawScreen(renderer, chip);
+        SDL_Delay(16);
     }
-    render(chip);
+
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
 
     return 0;
 }
