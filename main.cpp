@@ -33,6 +33,7 @@ struct chp{
     std::uint8_t delayTimer;
     std::uint8_t soundTimer;
     std::uint8_t display[2048];
+    std::array<std::uint8_t,16> keypad = {};
 };
 
 // emulator has three simple tasks Fetch/decode/execute loop and this runs infinitely.
@@ -271,6 +272,21 @@ void execute(const decoder &slice,chp &chip){
         case 0xD: // Pattern is DXYN
             draw(chip, slice);
             break;
+        case 0xE: // Pattern is EXNN
+            if(slice.NN == 0x9E){
+                if(chip.keypad[chip.registers[slice.X] & 0xF] == 1){
+                    chip.pc += 2;
+                }
+            }
+            else if(slice.NN == 0xA1){
+                if(chip.keypad[chip.registers[slice.X] & 0xF] == 0){
+                    chip.pc += 2;
+                }
+            }
+            else{
+                std::cout << "Opcode is unknown " << std::hex << slice.opcode <<  '\n';
+            }
+            break;
         case 0xF:
             if(slice.NN == 0x1E){
                 chip.indexRegister += chip.registers[slice.X];
@@ -302,6 +318,19 @@ void execute(const decoder &slice,chp &chip){
                 unsigned int size = slice.X;
                 for(unsigned int i = 0; i <= size; i++){
                     chip.registers[i] = chip.memory[chip.indexRegister + i];
+                }
+            }
+            else if(slice.NN == 0X0A){
+                bool found = false;
+                for(unsigned int i = 0; i < chip.keypad.size(); i++){
+                    if(chip.keypad[i] == 1){
+                        chip.registers[slice.X] = i;
+                        found = true;
+                        break;
+                    }
+                }
+                if(found == false){
+                    chip.pc -= 2;
                 }
             }
             else{
@@ -336,6 +365,45 @@ void drawScreen(SDL_Renderer *renderer,const chp &chip){
     SDL_RenderPresent(renderer);
 }
 
+int mapKey(SDL_Keycode key){
+    switch(key){
+        case SDLK_1:
+            return 0x1;
+        case SDLK_2:
+            return 0x2;
+        case SDLK_3:
+            return 0x3;
+        case SDLK_4:
+            return 0xC;
+        case SDLK_q:
+            return 0x4;
+        case SDLK_w:
+            return 0x5;
+        case SDLK_e:
+            return 0x6;
+        case SDLK_r:
+            return 0xD;
+        case SDLK_a:
+            return 0x7;
+        case SDLK_s:
+            return 0x8;
+        case SDLK_d:
+            return 0x9;
+        case SDLK_f:
+            return 0xE;
+        case SDLK_z:
+            return 0xA;
+        case SDLK_x:
+            return 0x0;
+        case SDLK_c:
+            return 0xB;
+        case SDLK_v:
+            return 0xF;
+        default:
+            return -1;
+    }
+}
+
 const int width = 640;
 const int height = 320;
 const char* title = "CHIP-8";
@@ -346,7 +414,7 @@ int main(int argc, char* argv[]){
     chp chip{}; 
     chip.pc = 0x200;
 
-    std::string filepath = "roms/ibm-logo.ch8";
+    std::string filepath = "roms/6-keypad.ch8";
     std::vector<std::uint8_t> roms = loadRom(filepath);
 
     if(roms.size() > (4096 - 0x200)){
@@ -385,8 +453,21 @@ int main(int argc, char* argv[]){
         while(SDL_PollEvent(&event)){
             if(event.type == SDL_QUIT){
                 running = false;
+            }
+            else if(event.type == SDL_KEYDOWN ){
+                    std::int8_t keyCode = mapKey(event.key.keysym.sym);
+                    if(keyCode != -1){
+                        chip.keypad[keyCode] = 1;
+                    }
+                }
+            else if(event.type == SDL_KEYUP){
+                std::int8_t keyCode = mapKey(event.key.keysym.sym);
+                if(keyCode != -1){
+                    chip.keypad[keyCode] = 0;
                 }
             }
+        }
+
         for(unsigned int i = 0; i < 10; i++){
             std::uint16_t opcodes = fetch(chip);
             decoder slice = decode (opcodes);
