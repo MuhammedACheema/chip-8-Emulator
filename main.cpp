@@ -34,6 +34,7 @@ struct chp{
     std::uint8_t soundTimer;
     std::uint8_t display[2048];
     std::array<std::uint8_t,16> keypad = {};
+    std::int8_t waitingKey = -1;
 };
 
 // emulator has three simple tasks Fetch/decode/execute loop and this runs infinitely.
@@ -321,15 +322,20 @@ void execute(const decoder &slice,chp &chip){
                 }
             }
             else if(slice.NN == 0X0A){
-                bool found = false;
-                for(unsigned int i = 0; i < chip.keypad.size(); i++){
-                    if(chip.keypad[i] == 1){
-                        chip.registers[slice.X] = i;
-                        found = true;
-                        break;
+                if(chip.waitingKey == -1){
+                    for(unsigned int i = 0; i < chip.keypad.size(); i++){
+                        if(chip.keypad[i] == 1){
+                            chip.waitingKey = i;
+                            break;
+                        }
                     }
+                    chip.pc -= 2;
                 }
-                if(found == false){
+                else if(chip.keypad[chip.waitingKey] == 0){
+                    chip.registers[slice.X] = chip.waitingKey;
+                    chip.waitingKey = -1;
+                }
+                else{
                     chip.pc -= 2;
                 }
             }
@@ -413,8 +419,9 @@ int main(int argc, char* argv[]){
     // {} initilizes them all as 0s
     chp chip{}; 
     chip.pc = 0x200;
+    chip.waitingKey = 0;
 
-    std::string filepath = "roms/6-keypad.ch8";
+    std::string filepath = "roms/tetris.rom";
     std::vector<std::uint8_t> roms = loadRom(filepath);
 
     if(roms.size() > (4096 - 0x200)){
